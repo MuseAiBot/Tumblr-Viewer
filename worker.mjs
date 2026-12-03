@@ -272,7 +272,7 @@ function render(){
     t.replaceWith(v);
     const pb=w.querySelector('.playbtn'); if(pb)pb.remove();
     const p=v.play(); if(p&&p.catch)p.catch(()=>{});
-  }));
+  });
 }
 function collectDl(kind){
   const f=q.value.trim().toLowerCase();
