@@ -182,6 +182,9 @@ h1{font-size:18px;margin:0;white-space:nowrap}
 .card .cap .dl:hover{background:#2a2a35}
 .card .vid{position:absolute;background:#000a;color:#fff;font-size:11px;padding:2px 6px;border-radius:4px;margin:6px}
 .wrap{position:relative}
+.card .dl2{position:absolute;top:6px;right:6px;background:#000a;color:#fff;font-size:11px;padding:3px 8px;border-radius:4px;text-decoration:none}
+#pginfo{color:#9a9aad;font-size:13px}
+.hdr-btn:disabled{opacity:.4;cursor:default}
 #box{position:fixed;inset:0;background:#000d;display:none;align-items:center;justify-content:center;z-index:20;cursor:zoom-out}
 #box img{max-width:96vw;max-height:92vh}
 #status{padding:40px;text-align:center;color:#9a9aad}
@@ -191,7 +194,8 @@ h1{font-size:18px;margin:0;white-space:nowrap}
 <button id="ref">Refresh</button>
 <button class="hdr-btn" id="dlImg">Download all images</button>
 <button class="hdr-btn" id="dlVid">Download all videos</button>
-<button class="hdr-btn" id="dlAll">Download all</button></header>
+<button class="hdr-btn" id="dlAll">Download all</button>
+<button class="hdr-btn" id="prev">‹ Prev</button><span id="pginfo"></span><button class="hdr-btn" id="next">Next ›</button></header>
 <div id="grid"></div><div id="status">Loading…</div>
 <div id="box"><img alt=""></div>
 <script>
@@ -200,14 +204,20 @@ const grid=document.getElementById('grid'),meta=document.getElementById('meta'),
 status=document.getElementById('status'),box=document.getElementById('box'),
 boxImg=box.querySelector('img'),q=document.getElementById('q');
 function esc(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+const PER=100;
+let page=0;
 function render(){
   const f=q.value.trim().toLowerCase();
   const list=ALL.filter(p=>!f||(p.blog||'').toLowerCase().includes(f));
-  grid.innerHTML=list.map(p=>{
+  const pages=Math.max(1,Math.ceil(list.length/PER));
+  if(page>=pages)page=pages-1;
+  if(page<0)page=0;
+  const slice=list.slice(page*PER,(page+1)*PER);
+  grid.innerHTML=slice.map(p=>{
     const when=p.date?esc(p.date.slice(0,16)):'';
-    return (p.images||[]).map(im=>{
+    const media=(p.images||[]).map(im=>{
     const dlFile=(im.video&&im.video_url)?im.video_url:im.full;
-    let media;
+    let m;
     if(im.video&&im.video_url){
       // All Tumblr videos play inline, .mov included: Tumblr's .mov files
       // are MP4 data (ftyp isom, H.264 + AAC, served as video/mp4), not
@@ -217,18 +227,23 @@ function render(){
       // No click toggle on the video: it fights the native controls
       // (a tap on the play button fired both and the video stayed paused).
       // Native controls play with sound on tap; that is the click-to-play.
-      media='<video controls preload="none" playsinline'+(im.thumb?' poster="'+esc(im.thumb)+'"':'')+'><source src="'+esc(im.video_url)+'"></video>';
+      m='<video controls preload="none" playsinline'+(im.thumb?' poster="'+esc(im.thumb)+'"':'')+'><source src="'+esc(im.video_url)+'"></video>';
     } else {
-      media='<img loading="lazy" src="'+esc(im.thumb)+'" data-full="'+esc(im.full)+'" alt="">';
+      m='<img loading="lazy" src="'+esc(im.thumb)+'" data-full="'+esc(im.full)+'" alt="">';
     }
-    return '<div class="card"><div class="wrap">'+(im.video?'<span class="vid">VIDEO</span>':'')+media+
-      '</div><div class="cap"><span class="blog">'+esc(p.blog)+'</span> · '+
-      '<a href="'+esc(p.post_url)+'" target="_blank" rel="noopener">post</a> '+
-      '<a class="dl" href="/dl?u='+encodeURIComponent(dlFile)+'">Download</a> '+
-      '<span class="when">'+when+'</span></div></div>';
+    return '<div class="wrap">'+(im.video?'<span class="vid">VIDEO</span>':'')+m+
+      '<a class="dl2" href="/dl?u='+encodeURIComponent(dlFile)+'">Download</a></div>';
     }).join('');
+    if(!media)return '';
+    return '<div class="card">'+media+
+      '<div class="cap"><span class="blog">'+esc(p.blog)+'</span> · '+
+      '<a href="'+esc(p.post_url)+'" target="_blank" rel="noopener">post</a> '+
+      '<span class="when">'+when+'</span></div></div>';
   }).join('');
-  status.textContent=list.length+' posts shown';
+  document.getElementById('pginfo').textContent='Page '+(page+1)+' of '+pages;
+  status.textContent=list.length?('Showing posts '+(page*PER+1)+'–'+Math.min(list.length,(page+1)*PER)+' of '+list.length):'No posts match.';
+  document.getElementById('prev').disabled=page===0;
+  document.getElementById('next').disabled=page>=pages-1;
   grid.querySelectorAll('img').forEach(i=>{if(!i.dataset.full)return;i.onclick=()=>{boxImg.src=i.dataset.full;box.style.display='flex';};});
   grid.querySelectorAll('video').forEach(v=>v.addEventListener('error',()=>{
     const s=v.querySelector('source');
@@ -270,7 +285,9 @@ document.getElementById('dlImg').onclick=()=>downloadAll('images');
 document.getElementById('dlVid').onclick=()=>downloadAll('videos');
 document.getElementById('dlAll').onclick=()=>downloadAll('all');
 box.onclick=()=>{box.style.display='none';boxImg.src='';};
-q.oninput=render;
+q.oninput=()=>{page=0;render();};
+document.getElementById('prev').onclick=()=>{if(page>0){page--;render();window.scrollTo(0,0);}};
+document.getElementById('next').onclick=()=>{page++;render();window.scrollTo(0,0);};
 document.getElementById('ref').onclick=async(e)=>{
   e.target.textContent='Refreshing…';
   await fetch('/refresh');
