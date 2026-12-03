@@ -183,6 +183,9 @@ h1{font-size:18px;margin:0;white-space:nowrap}
 .card .vid{position:absolute;background:#000a;color:#fff;font-size:11px;padding:2px 6px;border-radius:4px;margin:6px}
 .wrap{position:relative}
 .card .dl2{position:absolute;top:6px;right:6px;background:#000a;color:#fff;font-size:11px;padding:3px 8px;border-radius:4px;text-decoration:none}
+.card img.vthumb{cursor:pointer}
+.playbtn{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:56px;height:56px;border-radius:50%;background:#000a;color:#fff;font-size:24px;display:flex;align-items:center;justify-content:center}
+.vthumb-none{height:180px;background:#000;cursor:pointer}
 #pginfo{color:#9a9aad;font-size:13px}
 .hdr-btn:disabled{opacity:.4;cursor:default}
 #box{position:fixed;inset:0;background:#000d;display:none;align-items:center;justify-content:center;z-index:20;cursor:zoom-out}
@@ -219,19 +222,24 @@ function render(){
     const dlFile=(im.video&&im.video_url)?im.video_url:im.full;
     let m;
     if(im.video&&im.video_url){
+      // Facade: no video element exists until tapped, so page one loads no
+      // video data at all, only lazy posters. Tapping creates the player
+      // and it autoplays with sound (user gesture). One at a time: tapping
+      // a new video pauses any other playing one.
       // All Tumblr videos play inline, .mov included: Tumblr's .mov files
       // are MP4 data (ftyp isom, H.264 + AAC, served as video/mp4), not
       // real QuickTime, verified by byte-probing live files Dec 2.
       // No type attribute on the source: Tumblr's declared type lies both
       // ways, and a wrong type can make the browser skip the file.
-      // No click toggle on the video: it fights the native controls
-      // (a tap on the play button fired both and the video stayed paused).
-      // Native controls play with sound on tap; that is the click-to-play.
-      m='<video controls preload="none" playsinline'+(im.thumb?' poster="'+esc(im.thumb)+'"':'')+'><source src="'+esc(im.video_url)+'"></video>';
+      if(im.thumb){
+        m='<img class="vthumb" loading="lazy" src="'+esc(im.thumb)+'" data-video="'+esc(im.video_url)+'" alt=""><span class="playbtn">▶</span>';
+      } else {
+        m='<div class="vthumb vthumb-none" data-video="'+esc(im.video_url)+'"><span class="playbtn">▶</span></div>';
+      }
     } else {
       m='<img loading="lazy" src="'+esc(im.thumb)+'" data-full="'+esc(im.full)+'" alt="">';
     }
-    return '<div class="wrap">'+(im.video?'<span class="vid">VIDEO</span>':'')+m+
+    return '<div class="wrap'+(im.video&&im.video_url?' vfacade':'')+'">'+(im.video?'<span class="vid">VIDEO</span>':'')+m+
       '<a class="dl2" href="/dl?u='+encodeURIComponent(dlFile)+'">Download</a></div>';
     }).join('');
     if(!media)return '';
@@ -245,14 +253,25 @@ function render(){
   document.getElementById('prev').disabled=page===0;
   document.getElementById('next').disabled=page>=pages-1;
   grid.querySelectorAll('img').forEach(i=>{if(!i.dataset.full)return;i.onclick=()=>{boxImg.src=i.dataset.full;box.style.display='flex';};});
-  grid.querySelectorAll('video').forEach(v=>v.addEventListener('error',()=>{
-    const s=v.querySelector('source');
-    if(!s)return;
-    const a=document.createElement('a');
-    a.href=s.src;a.target='_blank';a.rel='noopener';
-    a.textContent='Could not play here — tap to open';
-    a.style.cssText='display:block;padding:12px;color:#8ab4ff;font-size:13px';
-    v.replaceWith(a);
+  grid.querySelectorAll('.vfacade').forEach(w=>w.onclick=(e)=>{
+    if(e.target.closest('a'))return;
+    if(w.querySelector('video'))return;
+    const t=w.querySelector('[data-video]');
+    if(!t)return;
+    const url=t.dataset.video;
+    grid.querySelectorAll('video').forEach(v=>{try{v.pause();}catch(_){}});
+    const v=document.createElement('video');
+    v.controls=true;v.playsInline=true;v.autoplay=true;v.src=url;
+    v.addEventListener('error',()=>{
+      const a=document.createElement('a');
+      a.href=url;a.target='_blank';a.rel='noopener';
+      a.textContent='Could not play here — tap to open';
+      a.style.cssText='display:block;padding:12px;color:#8ab4ff;font-size:13px';
+      v.replaceWith(a);
+    });
+    t.replaceWith(v);
+    const pb=w.querySelector('.playbtn'); if(pb)pb.remove();
+    const p=v.play(); if(p&&p.catch)p.catch(()=>{});
   }));
 }
 function collectDl(kind){
