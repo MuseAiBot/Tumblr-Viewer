@@ -161,8 +161,8 @@ header{position:sticky;top:0;z-index:5;background:#0d0d12f2;padding:12px 16px;bo
 h1{font-size:18px;margin:0;white-space:nowrap}
 #meta{color:#9a9aad;font-size:13px}
 #q{margin-left:auto;padding:8px 10px;border-radius:8px;border:1px solid #33333f;background:#17171d;color:#fff;min-width:180px}
-#ref{padding:8px 12px;border-radius:8px;border:1px solid #33333f;background:#1e1e26;color:#fff;cursor:pointer}
-#ref:hover{background:#2a2a35}
+#ref,.hdr-btn{padding:8px 12px;border-radius:8px;border:1px solid #33333f;background:#1e1e26;color:#fff;cursor:pointer}
+#ref:hover,.hdr-btn:hover{background:#2a2a35}
 #grid{columns:300px;column-gap:10px;padding:10px}
 .card{break-inside:avoid;margin:0 0 10px;background:#17171d;border:1px solid #26262e;border-radius:10px;overflow:hidden}
 .card img{width:100%;display:block;cursor:zoom-in}
@@ -181,7 +181,10 @@ h1{font-size:18px;margin:0;white-space:nowrap}
 </style></head><body>
 <header><h1>Tumblr Feed</h1><span id="meta"></span>
 <input id="q" placeholder="Filter by blog name" autocomplete="off">
-<button id="ref">Refresh</button></header>
+<button id="ref">Refresh</button>
+<button class="hdr-btn" id="dlImg">Download all images</button>
+<button class="hdr-btn" id="dlVid">Download all videos</button>
+<button class="hdr-btn" id="dlAll">Download all</button></header>
 <div id="grid"></div><div id="status">Loading…</div>
 <div id="box"><img alt=""></div>
 <script>
@@ -194,20 +197,58 @@ function render(){
   const f=q.value.trim().toLowerCase();
   const list=ALL.filter(p=>!f||(p.blog||'').toLowerCase().includes(f));
   grid.innerHTML=list.map(p=>{
-    const im=p.images&&p.images[0];
-    if(!im)return '';
     const when=p.date?esc(p.date.slice(0,16)):'';
+    return (p.images||[]).map(im=>{
     const dlFile=(im.video&&im.video_url)?im.video_url:im.full;
-    const media=(im.video&&im.video_url)?'<video controls preload="none" playsinline poster="'+esc(im.thumb)+'"><source src="'+esc(im.video_url)+'"'+(im.video_type?' type="'+esc(im.video_type)+'"':'')+'></video>':'<img loading="lazy" src="'+esc(im.thumb)+'" data-full="'+esc(im.full)+'" alt="">';
-    return '<div class="card"><div class="wrap">'+(im.video?'<span class="vid">VIDEO</span>':'')+media+
+    const isMov=im.video_url&&im.video_url.toLowerCase().endsWith('.mov');
+    let media;
+    if(im.video&&im.video_url&&!isMov){
+      media='<video controls preload="none" playsinline poster="'+esc(im.thumb)+'"><source src="'+esc(im.video_url)+'"'+(im.video_type?' type="'+esc(im.video_type)+'"':'')+'></video>';
+    } else if(im.video&&im.video_url){
+      media='<a href="'+esc(im.video_url)+'" target="_blank" rel="noopener"><img loading="lazy" src="'+esc(im.thumb)+'" alt=""></a>';
+    } else {
+      media='<img loading="lazy" src="'+esc(im.thumb)+'" data-full="'+esc(im.full)+'" alt="">';
+    }
+    return '<div class="card"><div class="wrap">'+(im.video?'<span class="vid">VIDEO'+(isMov?' · MOV — tap image to play':'')+'</span>':'')+media+
       '</div><div class="cap"><span class="blog">'+esc(p.blog)+'</span> · '+
       '<a href="'+esc(p.post_url)+'" target="_blank" rel="noopener">post</a> '+
       '<a class="dl" href="/dl?u='+encodeURIComponent(dlFile)+'">Download</a> '+
       '<span class="when">'+when+'</span></div></div>';
+    }).join('');
   }).join('');
   status.textContent=list.length+' posts shown';
-  grid.querySelectorAll('img').forEach(i=>i.onclick=()=>{boxImg.src=i.dataset.full;box.style.display='flex';});
+  grid.querySelectorAll('img').forEach(i=>{if(!i.dataset.full)return;i.onclick=()=>{boxImg.src=i.dataset.full;box.style.display='flex';};});
+  grid.querySelectorAll('video').forEach(v=>v.onclick=()=>{if(v.paused){v.play();}else{v.pause();}});
 }
+function collectDl(kind){
+  const f=q.value.trim().toLowerCase();
+  const list=ALL.filter(p=>!f||(p.blog||'').toLowerCase().includes(f));
+  const urls=[];
+  for(const p of list)for(const im of (p.images||[])){
+    if(kind==='images'&&!im.video_url)urls.push(im.full);
+    else if(kind==='videos'&&im.video_url)urls.push(im.video_url);
+    else if(kind==='all')urls.push(im.video_url||im.full);
+  }
+  return [...new Set(urls)];
+}
+async function downloadAll(kind){
+  const urls=collectDl(kind);
+  if(!urls.length){status.textContent='Nothing to download.';return;}
+  status.textContent='Downloading 0 of '+urls.length+' — allow multiple downloads if your browser asks.';
+  let i=0;
+  for(const u of urls){
+    i++;
+    status.textContent='Downloading '+i+' of '+urls.length+'…';
+    const a=document.createElement('a');
+    a.href='/dl?u='+encodeURIComponent(u);
+    document.body.appendChild(a);a.click();a.remove();
+    await new Promise(r=>setTimeout(r,400));
+  }
+  status.textContent='Done — '+urls.length+' files.';
+}
+document.getElementById('dlImg').onclick=()=>downloadAll('images');
+document.getElementById('dlVid').onclick=()=>downloadAll('videos');
+document.getElementById('dlAll').onclick=()=>downloadAll('all');
 box.onclick=()=>{box.style.display='none';boxImg.src='';};
 q.oninput=render;
 document.getElementById('ref').onclick=async(e)=>{
