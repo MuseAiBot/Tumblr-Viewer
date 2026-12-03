@@ -78,13 +78,20 @@ function extractImages(post) {
       if (p && !seen.has(p.full)) { seen.add(p.full); out.push(p); }
     } else if (b.type === 'video') {
       const p = pickMedia(b.poster || []);
-      if (p && !seen.has(p.full)) {
-        seen.add(p.full);
-        // NPF video: b.media is an OBJECT {url, type, width, height}, not an array.
-        const m = Array.isArray(b.media) ? (b.media[0] || {}) : (b.media || {});
-        const vurl = (m && m.url) || b.url || '';
-        const item = { ...p, video: true };
-        if (vurl) { item.video_url = vurl; if (m.type) item.video_type = m.type; }
+      // NPF video: b.media is an OBJECT {url, type, width, height}, not an array.
+      // Never trust media.type for playback: Tumblr labels .mov files
+      // video/mp4 and .mp4 files video/quicktime. The type attribute is
+      // omitted at render and the browser decides from the bytes.
+      // A video with no poster is still kept: the URL is what matters,
+      // the player shows its first frame once loaded.
+      const m = Array.isArray(b.media) ? (b.media[0] || {}) : (b.media || {});
+      const vurl = (m && m.url) || b.url || '';
+      const key = (p && p.full) || vurl;
+      if (key && !seen.has(key)) {
+        seen.add(key);
+        const item = p ? { ...p } : { thumb: '', full: '', w: 0, h: 0 };
+        item.video = true;
+        if (vurl) item.video_url = vurl;
         if (b.duration) item.duration = b.duration;
         out.push(item);
       }
@@ -200,16 +207,21 @@ function render(){
     const when=p.date?esc(p.date.slice(0,16)):'';
     return (p.images||[]).map(im=>{
     const dlFile=(im.video&&im.video_url)?im.video_url:im.full;
-    const isMov=im.video_url&&im.video_url.toLowerCase().endsWith('.mov');
     let media;
-    if(im.video&&im.video_url&&!isMov){
-      media='<video controls preload="none" playsinline poster="'+esc(im.thumb)+'"><source src="'+esc(im.video_url)+'"'+(im.video_type?' type="'+esc(im.video_type)+'"':'')+'></video>';
-    } else if(im.video&&im.video_url){
-      media='<a href="'+esc(im.video_url)+'" target="_blank" rel="noopener"><img loading="lazy" src="'+esc(im.thumb)+'" alt=""></a>';
+    if(im.video&&im.video_url){
+      // All Tumblr videos play inline, .mov included: Tumblr's .mov files
+      // are MP4 data (ftyp isom, H.264 + AAC, served as video/mp4), not
+      // real QuickTime, verified by byte-probing live files Dec 2.
+      // No type attribute on the source: Tumblr's declared type lies both
+      // ways, and a wrong type can make the browser skip the file.
+      // No click toggle on the video: it fights the native controls
+      // (a tap on the play button fired both and the video stayed paused).
+      // Native controls play with sound on tap; that is the click-to-play.
+      media='<video controls preload="none" playsinline'+(im.thumb?' poster="'+esc(im.thumb)+'"':'')+'><source src="'+esc(im.video_url)+'"></video>';
     } else {
       media='<img loading="lazy" src="'+esc(im.thumb)+'" data-full="'+esc(im.full)+'" alt="">';
     }
-    return '<div class="card"><div class="wrap">'+(im.video?'<span class="vid">VIDEO'+(isMov?' · MOV — tap image to play':'')+'</span>':'')+media+
+    return '<div class="card"><div class="wrap">'+(im.video?'<span class="vid">VIDEO</span>':'')+media+
       '</div><div class="cap"><span class="blog">'+esc(p.blog)+'</span> · '+
       '<a href="'+esc(p.post_url)+'" target="_blank" rel="noopener">post</a> '+
       '<a class="dl" href="/dl?u='+encodeURIComponent(dlFile)+'">Download</a> '+
@@ -218,7 +230,15 @@ function render(){
   }).join('');
   status.textContent=list.length+' posts shown';
   grid.querySelectorAll('img').forEach(i=>{if(!i.dataset.full)return;i.onclick=()=>{boxImg.src=i.dataset.full;box.style.display='flex';};});
-  grid.querySelectorAll('video').forEach(v=>v.onclick=()=>{if(v.paused){v.play();}else{v.pause();}});
+  grid.querySelectorAll('video').forEach(v=>v.addEventListener('error',()=>{
+    const s=v.querySelector('source');
+    if(!s)return;
+    const a=document.createElement('a');
+    a.href=s.src;a.target='_blank';a.rel='noopener';
+    a.textContent='Could not play here — tap to open';
+    a.style.cssText='display:block;padding:12px;color:#8ab4ff;font-size:13px';
+    v.replaceWith(a);
+  }));
 }
 function collectDl(kind){
   const f=q.value.trim().toLowerCase();
