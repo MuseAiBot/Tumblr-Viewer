@@ -185,6 +185,8 @@ h1{font-size:18px;margin:0;white-space:nowrap}
 .card .vid{position:absolute;background:#000a;color:#fff;font-size:11px;padding:2px 6px;border-radius:4px;margin:6px}
 .wrap{position:relative}
 .card .dl2{position:absolute;top:6px;right:6px;background:#000a;color:#fff;font-size:11px;padding:3px 8px;border-radius:4px;text-decoration:none}
+.card .cap .fsbtn{margin-left:8px;padding:3px 8px;border-radius:6px;border:1px solid #33333f;background:#1e1e26;color:#fff;font-size:12px;cursor:pointer}
+.card .cap .fsbtn:hover{background:#2a2a35}
 .card img.vthumb{cursor:pointer}
 .playbtn{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:56px;height:56px;border-radius:50%;background:#000a;color:#fff;font-size:24px;display:flex;align-items:center;justify-content:center}
 .vthumb-none{height:180px;background:#000;cursor:pointer}
@@ -263,11 +265,13 @@ function render(){
       '<a class="dl2" href="/dl?u='+encodeURIComponent(dlFile)+'">Download</a></div>';
     }).join('');
     if(!media)return '';
+    const hasVid=(p.images||[]).some(im=>im.video&&im.video_url);
     return '<div class="card">'+media+
       '<div class="cap"><span class="blog">'+esc(p.blog)+'</span> · '+
       '<a href="'+esc(p.post_url)+'" target="_blank" rel="noopener">post</a> '+
       '<span class="when">'+when+'</span>'+
-      (p.note_count?(' · <span class="notes">'+Number(p.note_count).toLocaleString('en-US')+' notes</span>'):'')+'</div></div>';
+      (p.note_count?(' · <span class="notes">'+Number(p.note_count).toLocaleString('en-US')+' notes</span>'):'')+
+      (hasVid?' <button class="fsbtn" type="button">Fullscreen</button>':'')+'</div></div>';
   }).join('');
   document.getElementById('pginfo').textContent='Page '+(page+1)+' of '+pages;
   status.textContent=list.length?('Showing posts '+(page*PER+1)+'–'+Math.min(list.length,(page+1)*PER)+' of '+list.length):'No posts match.';
@@ -293,6 +297,20 @@ function render(){
     t.replaceWith(v);
     const pb=w.querySelector('.playbtn'); if(pb)pb.remove();
     const p=v.play(); if(p&&p.catch)p.catch(()=>{});
+  });
+  grid.querySelectorAll('.fsbtn').forEach(b=>b.onclick=()=>{
+    const card=b.closest('.card');
+    let v=card?card.querySelector('video'):null;
+    if(!v){
+      const fac=card?card.querySelector('.vfacade'):null;
+      if(!fac)return;
+      fac.click();
+      v=card.querySelector('video');
+    }
+    if(!v)return;
+    if(document.fullscreenElement){document.exitFullscreen();return;}
+    const go=v.requestFullscreen?v.requestFullscreen():(v.webkitRequestFullscreen?v.webkitRequestFullscreen():null);
+    if(go&&go.catch)go.catch(err=>{b.textContent='Blocked: '+err.name;setTimeout(()=>{b.textContent='Fullscreen';},3000);});
   });
 }
 function collectDl(kind){
