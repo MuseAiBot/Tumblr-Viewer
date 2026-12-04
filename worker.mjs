@@ -122,6 +122,7 @@ async function refresh(env) {
         timestamp: p.timestamp || 0,
         date: p.date || '',
         type: p.type || '',
+        note_count: p.note_count || 0,
         images: extractImages(p),
         summary: (p.summary || '').slice(0, 200),
       });
@@ -178,6 +179,7 @@ h1{font-size:18px;margin:0;white-space:nowrap}
 .card .cap a{color:#8ab4ff;text-decoration:none}
 .card .cap .blog{font-weight:700;color:#fff}
 .card .cap .when{color:#9a9aad}
+.card .cap .notes{color:#c9c9d6;font-weight:600}
 .card .cap .dl{display:inline-block;margin-left:8px;padding:3px 8px;border-radius:6px;border:1px solid #33333f;background:#1e1e26;color:#fff;text-decoration:none;font-size:12px}
 .card .cap .dl:hover{background:#2a2a35}
 .card .vid{position:absolute;background:#000a;color:#fff;font-size:11px;padding:2px 6px;border-radius:4px;margin:6px}
@@ -187,6 +189,7 @@ h1{font-size:18px;margin:0;white-space:nowrap}
 .playbtn{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:56px;height:56px;border-radius:50%;background:#000a;color:#fff;font-size:24px;display:flex;align-items:center;justify-content:center}
 .vthumb-none{height:180px;background:#000;cursor:pointer}
 #pginfo{color:#9a9aad;font-size:13px}
+.mt.on{background:#3a3a4d;border-color:#8ab4ff}
 .hdr-btn:disabled{opacity:.4;cursor:default}
 #box{position:fixed;inset:0;background:#000d;display:none;align-items:center;justify-content:center;z-index:20;cursor:zoom-out}
 #box img{max-width:96vw;max-height:92vh}
@@ -194,6 +197,10 @@ h1{font-size:18px;margin:0;white-space:nowrap}
 </style></head><body>
 <header><h1>Tumblr Feed</h1><span id="meta"></span>
 <input id="q" placeholder="Filter by blog name" autocomplete="off">
+<button class="hdr-btn mt on" data-mt="">All</button>
+<button class="hdr-btn mt" data-mt="img">Images</button>
+<button class="hdr-btn mt" data-mt="gif">GIFs</button>
+<button class="hdr-btn mt" data-mt="vid">Videos</button>
 <button id="ref">Refresh</button>
 <button class="hdr-btn" id="dlImg">Download all images</button>
 <button class="hdr-btn" id="dlVid">Download all videos</button>
@@ -209,9 +216,22 @@ boxImg=box.querySelector('img'),q=document.getElementById('q');
 function esc(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 const PER=100;
 let page=0;
-function render(){
+let mtype='';
+function isGif(im){return !im.video&&/\\.gif(\\?|$)/i.test(im.full||im.thumb||'');}
+function matchType(im){
+  if(!mtype)return true;
+  if(mtype==='vid')return !!(im.video&&im.video_url);
+  if(mtype==='gif')return isGif(im);
+  return !im.video&&!isGif(im);
+}
+function filteredList(){
   const f=q.value.trim().toLowerCase();
-  const list=ALL.filter(p=>!f||(p.blog||'').toLowerCase().includes(f));
+  return ALL.filter(p=>!f||(p.blog||'').toLowerCase().includes(f))
+    .map(p=>({...p,images:(p.images||[]).filter(matchType)}))
+    .filter(p=>p.images.length);
+}
+function render(){
+  const list=filteredList();
   const pages=Math.max(1,Math.ceil(list.length/PER));
   if(page>=pages)page=pages-1;
   if(page<0)page=0;
@@ -246,7 +266,8 @@ function render(){
     return '<div class="card">'+media+
       '<div class="cap"><span class="blog">'+esc(p.blog)+'</span> · '+
       '<a href="'+esc(p.post_url)+'" target="_blank" rel="noopener">post</a> '+
-      '<span class="when">'+when+'</span></div></div>';
+      '<span class="when">'+when+'</span>'+
+      (p.note_count?(' · <span class="notes">'+Number(p.note_count).toLocaleString('en-US')+' notes</span>'):'')+'</div></div>';
   }).join('');
   document.getElementById('pginfo').textContent='Page '+(page+1)+' of '+pages;
   status.textContent=list.length?('Showing posts '+(page*PER+1)+'–'+Math.min(list.length,(page+1)*PER)+' of '+list.length):'No posts match.';
@@ -275,8 +296,7 @@ function render(){
   });
 }
 function collectDl(kind){
-  const f=q.value.trim().toLowerCase();
-  const list=ALL.filter(p=>!f||(p.blog||'').toLowerCase().includes(f));
+  const list=filteredList();
   const urls=[];
   for(const p of list)for(const im of (p.images||[])){
     if(kind==='images'&&!im.video_url)urls.push(im.full);
@@ -305,6 +325,8 @@ document.getElementById('dlVid').onclick=()=>downloadAll('videos');
 document.getElementById('dlAll').onclick=()=>downloadAll('all');
 box.onclick=()=>{box.style.display='none';boxImg.src='';};
 q.oninput=()=>{page=0;render();};
+function setType(t){mtype=t;page=0;document.querySelectorAll('.mt').forEach(b=>b.classList.toggle('on',b.dataset.mt===t));render();}
+document.querySelectorAll('.mt').forEach(b=>b.onclick=()=>setType(b.dataset.mt));
 document.getElementById('prev').onclick=()=>{if(page>0){page--;render();window.scrollTo(0,0);}};
 document.getElementById('next').onclick=()=>{page++;render();window.scrollTo(0,0);};
 document.getElementById('ref').onclick=async(e)=>{
