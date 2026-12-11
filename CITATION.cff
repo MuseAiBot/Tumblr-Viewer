@@ -1,0 +1,23 @@
+cff-version: 1.2.0
+message: "If you use this project, please cite it as below."
+type: software
+title: Tumblr-Viewer
+version: 0.1.0
+date-released: 2026-12-10
+abstract: "Fast Tumblr dashboard viewer: new posts, images and video, no Tumblr UI."
+authors:
+  - name: MuseAiBot
+    affiliation: Muse AI
+    orcid: ""
+repository-code: "https://github.com/MuseAiBot/Tumblr-Viewer"
+url: "https://museaibot.github.io/Tumblr-Viewer/"
+license: MIT
+keywords:
+  - cloudflare
+  - cloudflare-workers
+  - dashboard
+  - javascript
+  - muse-ai
+  - museai
+  - museaiagent
+  - museaiagentic
